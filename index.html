@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Uber — Visão Geral dos Dados</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root{
+    --red:#E5202A; --red-dark:#B0161E; --gray-950:#111214; --gray-900:#18191c;
+    --gray-800:#232427; --gray-700:#333438; --gray-500:#7a7b80; --gray-300:#c7c8cc;
+    --gray-100:#f2f2f3; --white:#ffffff;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{-webkit-text-size-adjust:100%;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;
+    background:var(--gray-100); color:var(--gray-950); line-height:1.4;
+    font-size:15px;
+  }
+
+  /* ---------- Upload screen ---------- */
+  #uploadScreen{
+    min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px; background:var(--gray-950);
+  }
+  .upload-card{
+    width:100%; max-width:420px; text-align:center;
+  }
+  .upload-card h1{color:var(--white); font-size:24px; font-weight:700; letter-spacing:-0.5px; margin-bottom:6px;}
+  .upload-card h1 span{color:var(--red);}
+  .upload-card p.sub{color:var(--gray-300); font-size:13px; margin-bottom:28px;}
+  .dropzone{
+    border:2px dashed var(--gray-700); border-radius:14px; padding:38px 20px;
+    background:var(--gray-900); cursor:pointer; transition:border-color .15s, background .15s;
+  }
+  .dropzone.drag{border-color:var(--red); background:#20161a;}
+  .dropzone .icon{
+    width:52px; height:52px; margin:0 auto 16px; border-radius:50%; background:var(--gray-800);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .dropzone .icon svg{width:24px; height:24px; stroke:var(--red);}
+  .dropzone .main-txt{color:var(--white); font-size:14.5px; font-weight:600; margin-bottom:4px;}
+  .dropzone .sub-txt{color:var(--gray-500); font-size:12px;}
+  #fileInput{display:none;}
+  .upload-status{margin-top:18px; font-size:12.5px; color:var(--gray-300); min-height:18px;}
+  .upload-status.error{color:var(--red);}
+  .upload-hint{margin-top:22px; font-size:11px; color:var(--gray-500); line-height:1.6;}
+  .spinner{
+    width:16px; height:16px; border:2px solid var(--gray-700); border-top-color:var(--red);
+    border-radius:50%; display:inline-block; vertical-align:middle; margin-right:8px;
+    animation:spin .7s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* ---------- Dashboard screen ---------- */
+  #dashboardScreen{display:none;}
+
+  header{
+    background:var(--gray-950); color:var(--white); padding:24px 16px 20px;
+    position:sticky; top:0; z-index:10;
+  }
+  header .top{display:flex; justify-content:space-between; align-items:flex-start; max-width:1180px; margin:0 auto; flex-wrap:wrap; gap:10px;}
+  header h1{font-size:21px; font-weight:700; letter-spacing:-0.5px;}
+  header h1 span{color:var(--red);}
+  header .period{font-size:11.5px; color:var(--gray-300); margin-top:3px;}
+  .range{font-size:11px; color:var(--gray-300);}
+  .new-file-btn{
+    background:transparent; color:var(--gray-300); border:1px solid var(--gray-700); border-radius:8px;
+    padding:6px 10px; font-size:11px; cursor:pointer; white-space:nowrap;
+  }
+
+  .filter-bar{
+    max-width:1180px; margin:14px auto 0; display:flex; gap:8px; flex-wrap:wrap; align-items:center;
+  }
+  .filter-bar select{
+    background:var(--gray-800); color:var(--white); border:1px solid var(--gray-700);
+    border-radius:8px; padding:9px 12px; font-size:13px; flex:1; min-width:130px;
+    -webkit-appearance:none; appearance:none;
+  }
+  .filter-bar .compare-toggle{
+    display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--gray-300);
+    background:var(--gray-800); border:1px solid var(--gray-700); border-radius:8px; padding:9px 12px;
+    cursor:pointer; user-select:none; white-space:nowrap;
+  }
+  .filter-bar .compare-toggle input{accent-color:var(--red);}
+  .filter-bar .clear-btn{
+    background:transparent; color:var(--red); border:1px solid var(--red-dark); border-radius:8px;
+    padding:9px 12px; font-size:12.5px; cursor:pointer; white-space:nowrap;
+  }
+
+  main{max-width:1180px; margin:0 auto; padding:18px 16px 50px;}
+
+  .active-filter{
+    display:none; align-items:center; gap:8px; background:#fdeceb; border:1px solid #f4c2c2;
+    color:var(--red-dark); font-size:12.5px; font-weight:600; padding:9px 14px; border-radius:8px;
+    margin-bottom:16px;
+  }
+  .active-filter.show{display:flex;}
+
+  .stats-grid{
+    display:grid; grid-template-columns:repeat(2,1fr);
+    gap:10px; margin-bottom:22px;
+  }
+  @media(min-width:640px){ .stats-grid{grid-template-columns:repeat(4,1fr);} }
+  .stat-card{
+    background:var(--white); border:1px solid var(--gray-300); border-radius:10px;
+    padding:13px 14px; position:relative; overflow:hidden;
+  }
+  .stat-card::before{
+    content:""; position:absolute; top:0; left:0; width:3px; height:100%; background:var(--red);
+  }
+  .stat-value{font-size:19px; font-weight:700; color:var(--gray-950); letter-spacing:-0.3px;}
+  .stat-label{font-size:10px; color:var(--gray-500); text-transform:uppercase; letter-spacing:0.4px; margin-top:3px;}
+  .stat-delta{font-size:10.5px; margin-top:4px; font-weight:600;}
+  .stat-delta.up{color:#1e7d32;} .stat-delta.down{color:var(--red-dark);}
+
+  .section{
+    background:var(--white); border:1px solid var(--gray-300); border-radius:10px;
+    padding:16px 16px 18px; margin-bottom:14px;
+  }
+  .section h2{
+    font-size:12.5px; text-transform:uppercase; letter-spacing:0.5px; color:var(--gray-700);
+    margin-bottom:14px; display:flex; align-items:center; gap:7px;
+  }
+  .section h2::before{content:""; width:7px; height:7px; background:var(--red); border-radius:2px; display:inline-block; flex-shrink:0;}
+
+  .grid-2{display:grid; grid-template-columns:1fr; gap:14px;}
+  @media(min-width:820px){.grid-2{grid-template-columns:1.4fr 1fr;}}
+
+  .bars-scroll{overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px;}
+  .bars{display:flex; align-items:flex-end; gap:5px; height:160px; padding-top:22px; min-width:min-content;}
+  .bar-col{flex:0 0 30px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; position:relative; cursor:pointer;}
+  .bar-col.dim .bar{opacity:0.25;}
+  .bar-col.sel .bar{background:linear-gradient(180deg,#111214,#000);}
+  .bar{width:100%; max-width:22px; background:linear-gradient(180deg,var(--red),var(--red-dark)); border-radius:3px 3px 0 0; position:relative; transition:opacity .15s;}
+  .bar-col .lbl{font-size:9px; color:var(--gray-500); margin-top:5px; white-space:nowrap;}
+  .bar-col .val{position:absolute; top:-18px; font-size:8.5px; color:var(--gray-700); font-weight:600; white-space:nowrap;}
+
+  .donut-wrap{display:flex; align-items:center; gap:18px; flex-wrap:wrap;}
+  svg.donut{flex-shrink:0;}
+  .legend{display:flex; flex-direction:column; gap:9px; font-size:12.5px; flex:1; min-width:140px;}
+  .legend-item{display:flex; align-items:center; gap:7px;}
+  .swatch{width:10px; height:10px; border-radius:3px; flex-shrink:0;}
+  .legend-item b{color:var(--gray-950);}
+  .legend-item .sub{color:var(--gray-500); font-size:11px;}
+
+  .hour-scroll{overflow-x:auto; -webkit-overflow-scrolling:touch;}
+  .hour-row{display:flex; gap:2.5px; align-items:flex-end; height:80px; margin-top:8px; min-width:min-content;}
+  .hcol{flex:0 0 18px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%;}
+  .hcol .hbar{width:100%; background:var(--red); border-radius:2px 2px 0 0; opacity:0.85;}
+  .hcol .hlbl{font-size:8px; color:var(--gray-500); margin-top:3px;}
+
+  .dow-row{display:flex; gap:5px; margin-top:8px;}
+  .dcol{flex:1; text-align:center; min-width:0;}
+  .dcol .dbar-track{background:var(--gray-100); border-radius:6px; height:86px; display:flex; align-items:flex-end; overflow:hidden;}
+  .dcol .dbar{width:100%; background:var(--red); border-radius:6px 6px 0 0;}
+  .dcol .dlbl{font-size:9.5px; color:var(--gray-500); margin-top:5px;}
+  .dcol .dval{font-size:11px; font-weight:700; color:var(--gray-950); margin-top:1px;}
+
+  table{width:100%; border-collapse:collapse; font-size:12px;}
+  th{text-align:left; font-size:9.5px; text-transform:uppercase; letter-spacing:0.4px; color:var(--gray-500); padding:5px 6px; border-bottom:1px solid var(--gray-300);}
+  td{padding:7px 6px; border-bottom:1px solid var(--gray-100); color:var(--gray-800);}
+  tr:last-child td{border-bottom:none;}
+  td.num{text-align:right; font-variant-numeric:tabular-nums; color:var(--gray-950); font-weight:600; white-space:nowrap;}
+  .rank{display:inline-block; width:16px; height:16px; background:var(--gray-950); color:var(--white); border-radius:4px; font-size:9px; text-align:center; line-height:16px; margin-right:5px; flex-shrink:0;}
+  .addr-cell{display:flex; align-items:flex-start;}
+  .addr-text{word-break:break-word;}
+
+  .status-pills{display:flex; gap:8px; flex-wrap:wrap; margin-top:2px;}
+  .pill{padding:7px 12px; border-radius:20px; background:var(--gray-100); font-size:11.5px; display:flex; align-items:center; gap:5px;}
+  .pill b{color:var(--gray-950);}
+  .pill.ok{background:#e8f5ea; }
+  .pill.ok b{color:#1e7d32;}
+  .pill.warn{background:#fdeceb;}
+  .pill.warn b{color:var(--red-dark);}
+
+  .empty-note{font-size:12.5px; color:var(--gray-500); padding:6px 0;}
+
+  footer{max-width:1180px; margin:0 auto; padding:0 16px 40px; color:var(--gray-500); font-size:10.5px;}
+</style>
+</head>
+<body>
+
+<!-- ============ UPLOAD SCREEN ============ -->
+<div id="uploadScreen">
+  <div class="upload-card">
+    <h1>Uber<span>.</span> Visão Geral</h1>
+    <p class="sub">Envie o arquivo da sua exportação de dados para gerar o painel</p>
+
+    <div class="dropzone" id="dropzone">
+      <div class="icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="main-txt">Toque para escolher o arquivo</div>
+      <div class="sub-txt">.zip da exportação Uber, ou o trips_data-0.csv direto</div>
+      <input type="file" id="fileInput" accept=".zip,.csv">
+    </div>
+
+    <div class="upload-status" id="uploadStatus"></div>
+    <div class="upload-hint">O arquivo é processado inteiramente no seu navegador — nada é enviado para nenhum servidor.</div>
+  </div>
+</div>
+
+<!-- ============ DASHBOARD SCREEN ============ -->
+<div id="dashboardScreen">
+  <header>
+    <div class="top">
+      <div>
+        <h1>Uber<span>.</span> Visão Geral</h1>
+        <div class="period">Histórico de uso pessoal</div>
+      </div>
+      <div style="text-align:right">
+        <div class="range" id="rangeText"></div>
+        <button class="new-file-btn" id="newFileBtn" style="margin-top:6px">Trocar arquivo</button>
+      </div>
+    </div>
+    <div class="filter-bar">
+      <select id="monthSelect"><option value="">Todos os meses</option></select>
+      <label class="compare-toggle">
+        <input type="checkbox" id="compareToggle"> comparar c/ mês anterior
+      </label>
+      <button class="clear-btn" id="clearBtn" style="display:none">Limpar filtro</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="active-filter" id="activeFilter"></div>
+    <div class="stats-grid" id="statsGrid"></div>
+
+    <div class="section">
+      <h2>Gasto por mês (toque numa barra para filtrar)</h2>
+      <div class="bars-scroll"><div class="bars" id="monthlyBars"></div></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="section">
+        <h2>Viagens por dia da semana</h2>
+        <div class="dow-row" id="dowRow"></div>
+      </div>
+      <div class="section">
+        <h2>Distribuição por produto</h2>
+        <div class="donut-wrap" id="donutWrap"></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Horário das solicitações</h2>
+      <div class="hour-scroll"><div class="hour-row" id="hourRow"></div></div>
+    </div>
+
+    <div class="section">
+      <h2>Status das corridas</h2>
+      <div class="status-pills" id="statusPills"></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="section">
+        <h2>Embarques mais frequentes</h2>
+        <table><thead><tr><th>Local</th><th style="text-align:right">Vezes</th></tr></thead><tbody id="pickupsBody"></tbody></table>
+      </div>
+      <div class="section">
+        <h2>Destinos mais frequentes</h2>
+        <table><thead><tr><th>Local</th><th style="text-align:right">Vezes</th></tr></thead><tbody id="dropoffsBody"></tbody></table>
+      </div>
+    </div>
+  </main>
+
+  <footer>Valores em BRL. Toque numa barra do gráfico mensal para filtrar todo o painel por aquele mês. Processado localmente no navegador.</footer>
+</div>
+
+<script>
+const monthNamesPt = {'01':'Jan','02':'Fev','03':'Mar','04':'Abr','05':'Mai','06':'Jun','07':'Jul','08':'Ago','09':'Set','10':'Out','11':'Nov','12':'Dez'};
+const dowLabels = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+const statusLabelsPt = {completed:'Concluídas', rider_canceled:'Canceladas por mim', driver_canceled:'Canceladas pelo motorista', failed:'Falharam', unfulfilled:'Não realizadas'};
+
+const fmtBRL = n => 'R$ ' + n.toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2});
+const fmtNum = n => n.toLocaleString('pt-BR');
+const monthLbl = ym => { const [y,mo]=ym.split('-'); return monthNamesPt[mo]+'/'+y.slice(2); };
+
+let RAW = null;
+let selectedMonth = null;
+
+// ---------------- Upload handling ----------------
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const statusEl = document.getElementById('uploadStatus');
+
+dropzone.addEventListener('click', ()=> fileInput.click());
+['dragover'].forEach(ev=>dropzone.addEventListener(ev, e=>{ e.preventDefault(); dropzone.classList.add('drag'); }));
+['dragleave','drop'].forEach(ev=>dropzone.addEventListener(ev, e=>{ e.preventDefault(); dropzone.classList.remove('drag'); }));
+dropzone.addEventListener('drop', e=>{
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if(f) handleFile(f);
+});
+fileInput.addEventListener('change', e=>{
+  const f = e.target.files[0];
+  if(f) handleFile(f);
+});
+
+function setStatus(msg, isError){
+  statusEl.textContent = msg;
+  statusEl.className = 'upload-status' + (isError ? ' error' : '');
+}
+
+async function handleFile(file){
+  setStatus('⏳ Lendo arquivo…');
+  try{
+    let csvText = null;
+    const name = file.name.toLowerCase();
+
+    if(name.endsWith('.zip')){
+      setStatus('Descompactando…');
+      const zip = await JSZip.loadAsync(file);
+      let target = null;
+      zip.forEach((relPath, entry)=>{
+        if(!target && /trips_data.*\.csv$/i.test(entry.name)){
+          target = entry;
+        }
+      });
+      if(!target){
+        setStatus('Não encontrei o arquivo trips_data-0.csv dentro do zip.', true);
+        return;
+      }
+      csvText = await target.async('string');
+    } else if(name.endsWith('.csv')){
+      csvText = await file.text();
+    } else {
+      setStatus('Formato não suportado. Envie o .zip da exportação ou o trips_data-0.csv.', true);
+      return;
+    }
+
+    setStatus('Processando dados…');
+    processCsv(csvText);
+
+  }catch(err){
+    console.error(err);
+    setStatus('Erro ao processar o arquivo: ' + err.message, true);
+  }
+}
+
+function processCsv(csvText){
+  const parsed = Papa.parse(csvText, {header:true, dynamicTyping:false, skipEmptyLines:true});
+  const rows = parsed.data;
+  if(!rows.length){
+    setStatus('O arquivo não contém dados de viagens.', true);
+    return;
+  }
+
+  const trips = [];
+  const monthSet = new Set();
+  let minDate = null, maxDate = null;
+
+  rows.forEach(r=>{
+    const tsRaw = r['request_timestamp_local'];
+    if(!tsRaw) return;
+    // format: 2024-09-17T09:18:56.000Z (treated as literal local wall-clock)
+    const m = tsRaw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+    if(!m) return;
+    const [, y, mo, d, hh, mm, ss] = m;
+    const yearMonth = `${y}-${mo}`;
+    const jsDate = new Date(Date.UTC(+y, +mo-1, +d, +hh, +mm, +ss));
+    const dowIdx = (jsDate.getUTCDay() + 6) % 7; // convert Sun=0 -> Mon=0 index
+
+    monthSet.add(yearMonth);
+    if(!minDate || jsDate < minDate) minDate = jsDate;
+    if(!maxDate || jsDate > maxDate) maxDate = jsDate;
+
+    trips.push({
+      year_month: yearMonth,
+      hour: +hh,
+      dow_idx: dowIdx,
+      status: r['status'] || '',
+      global_product_name: r['global_product_name'] || 'Outro',
+      fare_amount: parseFloat(r['fare_amount']) || 0,
+      trip_distance_miles: parseFloat(r['trip_distance_miles']) || 0,
+      trip_duration_seconds: parseFloat(r['trip_duration_seconds']) || 0,
+      is_surged: (r['is_surged']==='true' || r['is_surged']===true),
+      begintrip_address: r['begintrip_address'] || '',
+      dropoff_address: r['dropoff_address'] || '',
+    });
+  });
+
+  if(!trips.length){
+    setStatus('Não consegui identificar viagens válidas neste arquivo.', true);
+    return;
+  }
+
+  const months = Array.from(monthSet).sort();
+
+  const pad2 = n => String(n).padStart(2,'0');
+  const fmtDate = d => `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth()+1)}/${d.getUTCFullYear()}`;
+
+  RAW = {
+    months,
+    trips,
+    first_trip: fmtDate(minDate),
+    last_trip: fmtDate(maxDate),
+  };
+
+  setStatus('Pronto!');
+  showDashboard();
+}
+
+document.getElementById('newFileBtn').addEventListener('click', ()=>{
+  document.getElementById('dashboardScreen').style.display = 'none';
+  document.getElementById('uploadScreen').style.display = 'flex';
+  fileInput.value = '';
+  setStatus('');
+  RAW = null;
+  selectedMonth = null;
+});
+
+function showDashboard(){
+  document.getElementById('uploadScreen').style.display = 'none';
+  document.getElementById('dashboardScreen').style.display = 'block';
+
+  const sel = document.getElementById('monthSelect');
+  sel.innerHTML = '<option value="">Todos os meses</option>';
+  RAW.months.forEach(m=>{
+    const opt = document.createElement('option');
+    opt.value = m; opt.textContent = monthLbl(m);
+    sel.appendChild(opt);
+  });
+  document.getElementById('rangeText').textContent = `${RAW.first_trip} até ${RAW.last_trip} · ${RAW.trips.length} solicitações`;
+
+  render();
+}
+
+// ---------------- Dashboard rendering ----------------
+function computeStats(trips){
+  const completed = trips.filter(t=>t.status==='completed');
+  const spend = completed.reduce((a,t)=>a+t.fare_amount,0);
+  const miles = completed.reduce((a,t)=>a+t.trip_distance_miles,0);
+  const durH = completed.reduce((a,t)=>a+t.trip_duration_seconds,0)/3600;
+  const surge = completed.filter(t=>t.is_surged).length;
+  const cancel = trips.filter(t=>t.status==='rider_canceled').length;
+  return {
+    total: trips.length,
+    completed: completed.length,
+    spend: Math.round(spend*100)/100,
+    miles: Math.round(miles*10)/10,
+    durH: Math.round(durH*10)/10,
+    avgFare: completed.length ? Math.round((spend/completed.length)*100)/100 : 0,
+    surge, cancel
+  };
+}
+
+function groupBy(trips, keyFn){
+  const m = {};
+  trips.forEach(t=>{ const k=keyFn(t); m[k]=(m[k]||0)+1; });
+  return m;
+}
+
+function render(){
+  if(!RAW) return;
+  let trips = RAW.trips;
+  if(selectedMonth){ trips = trips.filter(t=>t.year_month===selectedMonth); }
+
+  const compareOn = document.getElementById('compareToggle').checked && selectedMonth;
+  let prevStats = null, prevMonth = null;
+  if(compareOn){
+    const idx = RAW.months.indexOf(selectedMonth);
+    if(idx>0){
+      prevMonth = RAW.months[idx-1];
+      prevStats = computeStats(RAW.trips.filter(t=>t.year_month===prevMonth));
+    }
+  }
+
+  const stats = computeStats(trips);
+
+  const af = document.getElementById('activeFilter');
+  if(selectedMonth){
+    af.classList.add('show');
+    af.textContent = `Filtrando por ${monthLbl(selectedMonth)}` + (prevStats ? ` — comparando com ${monthLbl(prevMonth)}` : '');
+    document.getElementById('clearBtn').style.display = 'inline-block';
+  } else {
+    af.classList.remove('show');
+    document.getElementById('clearBtn').style.display = 'none';
+  }
+
+  function delta(cur, prev){
+    if(prev===null || prev===undefined || prev===0) return '';
+    const diff = ((cur-prev)/prev)*100;
+    const sign = diff>=0?'+':'';
+    const cls = (diff>=0) ? 'up' : 'down';
+    return `<div class="stat-delta ${cls}">${sign}${diff.toFixed(0)}% vs mês ant.</div>`;
+  }
+
+  const cards = [
+    {label:'Total investido', value: fmtBRL(stats.spend), d: prevStats?delta(stats.spend, prevStats.spend):''},
+    {label:'Corridas concluídas', value: fmtNum(stats.completed), d: prevStats?delta(stats.completed, prevStats.completed):''},
+    {label:'Solicitações totais', value: fmtNum(stats.total), d: prevStats?delta(stats.total, prevStats.total):''},
+    {label:'Distância (mi)', value: stats.miles.toLocaleString('pt-BR'), d: prevStats?delta(stats.miles, prevStats.miles):''},
+    {label:'Tempo em viagem (h)', value: stats.durH.toLocaleString('pt-BR'), d: prevStats?delta(stats.durH, prevStats.durH):''},
+    {label:'Tarifa média', value: fmtBRL(stats.avgFare), d: prevStats?delta(stats.avgFare, prevStats.avgFare):''},
+    {label:'Corridas com surge', value: fmtNum(stats.surge), d: prevStats?delta(stats.surge, prevStats.surge):''},
+    {label:'Canceladas por mim', value: fmtNum(stats.cancel), d: prevStats?delta(stats.cancel, prevStats.cancel):''},
+  ];
+  document.getElementById('statsGrid').innerHTML = cards.map(c=>`
+    <div class="stat-card">
+      <div class="stat-value">${c.value}</div>
+      <div class="stat-label">${c.label}</div>
+      ${c.d||''}
+    </div>`).join('');
+
+  const monthlyAgg = {};
+  RAW.months.forEach(m=>monthlyAgg[m]={spend:0, trips:0});
+  RAW.trips.filter(t=>t.status==='completed').forEach(t=>{
+    monthlyAgg[t.year_month].spend += t.fare_amount;
+    monthlyAgg[t.year_month].trips += 1;
+  });
+  const maxSpend = Math.max(...Object.values(monthlyAgg).map(x=>x.spend), 1);
+  document.getElementById('monthlyBars').innerHTML = RAW.months.map(m=>{
+    const v = monthlyAgg[m];
+    const h = Math.max(4, Math.round((v.spend/maxSpend)*130));
+    let cls = 'bar-col';
+    if(selectedMonth){ cls += (m===selectedMonth) ? ' sel' : ' dim'; }
+    return `<div class="${cls}" data-month="${m}">
+      <span class="val">${v.spend>0?fmtBRL(v.spend):''}</span>
+      <div class="bar" style="height:${h}px"></div>
+      <span class="lbl">${monthLbl(m)}</span>
+    </div>`;
+  }).join('');
+  document.querySelectorAll('.bar-col').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const m = el.getAttribute('data-month');
+      selectedMonth = (selectedMonth===m) ? null : m;
+      document.getElementById('monthSelect').value = selectedMonth || '';
+      render();
+    });
+  });
+
+  const dowCounts = [0,0,0,0,0,0,0];
+  trips.forEach(t=>{ if(t.dow_idx!==undefined && t.dow_idx!==null) dowCounts[t.dow_idx]++; });
+  const maxDow = Math.max(...dowCounts, 1);
+  document.getElementById('dowRow').innerHTML = dowCounts.map((v,i)=>{
+    const h = Math.max(4, Math.round((v/maxDow)*100));
+    return `<div class="dcol">
+      <div class="dbar-track"><div class="dbar" style="height:${h}%"></div></div>
+      <div class="dval">${v}</div>
+      <div class="dlbl">${dowLabels[i]}</div>
+    </div>`;
+  }).join('');
+
+  const completedTrips = trips.filter(t=>t.status==='completed');
+  const prodAgg = {};
+  completedTrips.forEach(t=>{
+    const k = t.global_product_name;
+    if(!prodAgg[k]) prodAgg[k] = {trips:0, spend:0};
+    prodAgg[k].trips++; prodAgg[k].spend += t.fare_amount;
+  });
+  const prodEntries = Object.entries(prodAgg).sort((a,b)=>b[1].trips-a[1].trips);
+  const colors = ['#E5202A','#333438','#c7c8cc','#7a7b80'];
+  const totalTrips = completedTrips.length;
+  if(totalTrips===0){
+    document.getElementById('donutWrap').innerHTML = '<div class="empty-note">Sem corridas concluídas neste período.</div>';
+  } else {
+    let cumulative = 0;
+    const R = 55, C = 2*Math.PI*R;
+    let circles = '';
+    prodEntries.forEach(([name,v],i)=>{
+      const frac = v.trips/totalTrips;
+      const dash = frac*C;
+      circles += `<circle cx="75" cy="75" r="${R}" fill="none" stroke="${colors[i%colors.length]}" stroke-width="20"
+        stroke-dasharray="${dash} ${C-dash}" stroke-dashoffset="${-cumulative}" transform="rotate(-90 75 75)"/>`;
+      cumulative += dash;
+    });
+    const donutSvg = `<svg class="donut" width="150" height="150" viewBox="0 0 150 150">${circles}
+      <circle cx="75" cy="75" r="35" fill="#ffffff"/>
+      <text x="75" y="71" text-anchor="middle" font-size="18" font-weight="700" fill="#111214">${totalTrips}</text>
+      <text x="75" y="87" text-anchor="middle" font-size="9" fill="#7a7b80">viagens</text>
+    </svg>`;
+    const legend = prodEntries.map(([name,v],i)=>`
+      <div class="legend-item">
+        <span class="swatch" style="background:${colors[i%colors.length]}"></span>
+        <div><b>${name}</b><br><span class="sub">${v.trips} viagens · ${fmtBRL(v.spend)}</span></div>
+      </div>`).join('');
+    document.getElementById('donutWrap').innerHTML = donutSvg + `<div class="legend">${legend}</div>`;
+  }
+
+  const hourCounts = new Array(24).fill(0);
+  trips.forEach(t=>{ if(t.hour!==undefined && t.hour!==null) hourCounts[t.hour]++; });
+  const maxHour = Math.max(...hourCounts, 1);
+  document.getElementById('hourRow').innerHTML = hourCounts.map((v,h)=>{
+    const hgt = Math.max(3, Math.round((v/maxHour)*62));
+    return `<div class="hcol">
+      <div class="hbar" style="height:${hgt}px" title="${h}h — ${v} solicitações"></div>
+      <div class="hlbl">${h}</div>
+    </div>`;
+  }).join('');
+
+  const statusCounts = groupBy(trips, t=>t.status);
+  document.getElementById('statusPills').innerHTML = Object.entries(statusCounts).map(([k,v])=>{
+    const cls = k==='completed' ? 'ok' : (k==='rider_canceled'||k==='failed' ? 'warn' : '');
+    return `<div class="pill ${cls}"><b>${v}</b> ${statusLabelsPt[k]||k}</div>`;
+  }).join('');
+
+  function shortAddr(a){
+    if(!a) return '—';
+    const parts = a.split(' - ');
+    return parts.length>1 ? parts[0]+' - '+parts[1] : a;
+  }
+  function topAddrTable(field){
+    const counts = {};
+    completedTrips.forEach(t=>{
+      const a = t[field];
+      if(!a) return;
+      counts[a] = (counts[a]||0)+1;
+    });
+    const arr = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,8);
+    if(arr.length===0) return '<tr><td colspan="2" class="empty-note">Sem dados neste período.</td></tr>';
+    return arr.map(([addr,c],i)=>`
+      <tr><td><div class="addr-cell"><span class="rank">${i+1}</span><span class="addr-text">${shortAddr(addr)}</span></div></td><td class="num">${c}</td></tr>`).join('');
+  }
+  document.getElementById('pickupsBody').innerHTML = topAddrTable('begintrip_address');
+  document.getElementById('dropoffsBody').innerHTML = topAddrTable('dropoff_address');
+}
+
+document.getElementById('monthSelect').addEventListener('change', (e)=>{ selectedMonth = e.target.value || null; render(); });
+document.getElementById('compareToggle').addEventListener('change', render);
+document.getElementById('clearBtn').addEventListener('click', ()=>{ selectedMonth=null; document.getElementById('monthSelect').value=''; render(); });
+</script>
+
+</body>
+</html>
